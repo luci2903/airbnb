@@ -157,9 +157,7 @@ class _MockMapViewScreenState extends State<MockMapViewScreen> {
       ),
       body: Stack(
         children: [
-          // ==========================================
-          // MAPA INTERACTIVO GOOGLE MAPS (CON FALLBACK OPENSTREETMAP)
-          // ==========================================
+          
           FlutterMap(
             mapController: _mapController,
             options: MapOptions(
@@ -243,9 +241,7 @@ class _MockMapViewScreenState extends State<MockMapViewScreen> {
             ],
           ),
 
-          // ==========================================
-          // BANNER SI NO HAY ALOJAMIENTOS EN LA LISTA
-          // ==========================================
+          
           if (widget.places.isEmpty)
             Positioned(
               top: 16,
@@ -274,9 +270,7 @@ class _MockMapViewScreenState extends State<MockMapViewScreen> {
               ),
             ),
 
-          // ==========================================
-          // CONTROLES FLOTANTES DE ZOOM (+ / -)
-          // ==========================================
+          
           Positioned(
             top: 20,
             right: 16,
@@ -301,9 +295,7 @@ class _MockMapViewScreenState extends State<MockMapViewScreen> {
             ),
           ),
 
-          // ==========================================
-          // TARJETA INFERIOR DEL ALOJAMIENTO SELECCIONADO
-          // ==========================================
+          
           if (_selectedPlace != null)
             Positioned(
               bottom: 84,
@@ -407,10 +399,7 @@ class _MockMapViewScreenState extends State<MockMapViewScreen> {
               ),
             ),
 
-          // ==========================================
-          // BOTÓN FLOTANTE "VISTA DE LISTA"
-          // Requisito específico: "Cuando se muestra el mapa, hay la opción para poder volver a la lista con un botón que dice 'Vista de lista'."
-          // ==========================================
+          
           Positioned(
             bottom: 22,
             left: 0,
