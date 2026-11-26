@@ -27,7 +27,7 @@ class UserModel {
       parsedId = int.tryParse(rawId);
     }
 
-    final rawName = json['nombre'] ?? json['nombre_completo'] ?? json['name'] ?? json['fullName'] ?? '';
+    final rawName = json['nombrecompleto'] ?? json['nombre'] ?? json['nombre_completo'] ?? json['name'] ?? json['fullName'] ?? '';
     final rawEmail = json['email'] ?? json['correo'] ?? '';
     final rawPhone = json['telefono'] ?? json['phone'] ?? json['celular'];
     final rawToken = json['token'] ?? json['access_token'];
@@ -46,6 +46,7 @@ class UserModel {
     return {
       'id': id,
       'nombre': nombre,
+      'nombrecompleto': nombre,
       'nombre_completo': nombre,
       'email': email,
       'telefono': telefono,

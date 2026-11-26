@@ -8,6 +8,7 @@ import 'package:airbnb/providers/auth_provider.dart';
 import 'package:airbnb/providers/places_provider.dart';
 import 'package:airbnb/screens/client/client_reservations_screen.dart';
 import 'package:airbnb/screens/client/confirm_reservation_screen.dart';
+import 'package:airbnb/screens/client/mock_map_view_screen.dart';
 import 'package:airbnb/screens/client/place_detail_screen.dart';
 import 'package:airbnb/screens/host/host_home_screen.dart';
 import 'package:airbnb/screens/host/host_place_reservations_screen.dart';
@@ -232,5 +233,41 @@ void main() {
     await tester.pump();
 
     expect(find.textContaining('Reservas de "Moderno Loft Equipetrol con Vista"'), findsOneWidget);
+  });
+
+  testWidgets('MockMapViewScreen renders real map, price markers and vista de lista button', (WidgetTester tester) async {
+    final testPlace = PlaceModel(
+      id: 32,
+      nombre: 'Cabaña Rústica en Samaipata',
+      descripcion: 'Hermosa cabaña en las montañas de Samaipata.',
+      ciudad: 'Samaipata',
+      cantidadPersonas: 4,
+      cantidadCamas: 3,
+      cantidadBanos: 2,
+      cantidadHabitaciones: 2,
+      tieneWifi: true,
+      tieneParqueo: true,
+      precioNoche: 110.0,
+      costoLimpieza: 20.0,
+      latitud: -18.1789,
+      longitud: -63.8741,
+    );
+
+    final filter = SearchFilterModel(ciudad: 'Samaipata');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MockMapViewScreen(
+          places: [testPlace],
+          filter: filter,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Mapa de Samaipata'), findsOneWidget);
+    expect(find.text('Vista de lista'), findsOneWidget);
+    expect(find.text('\$110'), findsWidgets);
+    expect(find.text('Cabaña Rústica en Samaipata'), findsOneWidget);
   });
 }

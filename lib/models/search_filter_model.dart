@@ -48,7 +48,7 @@ class SearchFilterModel {
       'fecha_llegada': fechaLlegadaFormatted,
       'fecha_salida': fechaSalidaFormatted,
       'huespedes': huespedes,
-      // Alias comunes
+      'cantPersonas': huespedes,
       'city': ciudad.trim(),
       'check_in': fechaLlegadaFormatted,
       'check_out': fechaSalidaFormatted,
@@ -63,32 +63,36 @@ class SearchFilterModel {
       'fecha_llegada': fechaLlegadaFormatted,
       'fecha_salida': fechaSalidaFormatted,
       'huespedes': huespedes,
+      'cantPersonas': huespedes,
       'cantidad_personas': huespedes,
     };
 
     if (camas != null && camas! > 0) {
       data['camas'] = camas;
+      data['cantCamas'] = camas;
       data['cantidad_camas'] = camas;
     }
     if (banos != null && banos! > 0) {
       data['banos'] = banos;
+      data['cantBanios'] = banos;
       data['cantidad_banos'] = banos;
     }
     if (habitaciones != null && habitaciones! > 0) {
       data['habitaciones'] = habitaciones;
+      data['cantHabitaciones'] = habitaciones;
       data['cantidad_habitaciones'] = habitaciones;
     }
     if (wifi != null) {
       data['wifi'] = wifi;
+      data['tieneWifi'] = wifi! ? 1 : 0;
       data['tiene_wifi'] = wifi;
     }
     if (tieneParqueo != null) {
       data['parqueo'] = tieneParqueo;
-      if (vehiculosParqueo != null && vehiculosParqueo! > 0) {
-        data['parqueo_vehiculos'] = vehiculosParqueo;
-      }
+      data['cantVehiculosParqueo'] = vehiculosParqueo ?? (tieneParqueo! ? 1 : 0);
     }
     if (precioMax != null && precioMax! > 0) {
+      data['precioNoche'] = precioMax;
       data['precio_noche'] = precioMax;
       data['precio_max'] = precioMax;
     }

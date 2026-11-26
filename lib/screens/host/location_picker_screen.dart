@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import '../../constants/api_constants.dart';
 import '../../constants/app_theme.dart';
 
 class LocationPickerResult {
@@ -33,15 +36,15 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
   late double _currentLat;
   late double _currentLng;
   late String _currentCity;
-  Offset _pinOffset = const Offset(500, 500);
-  final TransformationController _transformController = TransformationController();
+  final MapController _mapController = MapController();
 
-  final Map<String, Map<String, dynamic>> _ciudadesBolivia = {
-    'Santa Cruz': {'lat': -17.7833, 'lng': -63.1821, 'offset': const Offset(500, 500)},
-    'La Paz': {'lat': -16.5000, 'lng': -68.1500, 'offset': const Offset(320, 360)},
-    'Cochabamba': {'lat': -17.3895, 'lng': -66.1568, 'offset': const Offset(420, 480)},
-    'Sucre': {'lat': -19.0431, 'lng': -65.2592, 'offset': const Offset(460, 620)},
-    'Tarija': {'lat': -21.5355, 'lng': -64.7296, 'offset': const Offset(510, 780)},
+  final Map<String, LatLng> _ciudadesBolivia = {
+    'Santa Cruz': const LatLng(-17.7833, -63.1821),
+    'Samaipata': const LatLng(-18.1789, -63.8741),
+    'La Paz': const LatLng(-16.5000, -68.1500),
+    'Cochabamba': const LatLng(-17.3895, -66.1568),
+    'Sucre': const LatLng(-19.0431, -65.2592),
+    'Tarija': const LatLng(-21.5355, -64.7296),
   };
 
   @override
@@ -52,38 +55,46 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
     _currentCity = widget.initialCity.isNotEmpty ? widget.initialCity : 'Santa Cruz';
 
     if (_ciudadesBolivia.containsKey(_currentCity)) {
-      _pinOffset = _ciudadesBolivia[_currentCity]!['offset'] as Offset;
+      final point = _ciudadesBolivia[_currentCity]!;
+      if (_currentLat == -17.7833 && _currentLng == -63.1821 && _currentCity != 'Santa Cruz') {
+        _currentLat = point.latitude;
+        _currentLng = point.longitude;
+      }
     }
-  }
-
-  @override
-  void dispose() {
-    _transformController.dispose();
-    super.dispose();
   }
 
   void _seleccionarCiudad(String ciudad) {
     if (_ciudadesBolivia.containsKey(ciudad)) {
+      final point = _ciudadesBolivia[ciudad]!;
       setState(() {
         _currentCity = ciudad;
-        _currentLat = _ciudadesBolivia[ciudad]!['lat'] as double;
-        _currentLng = _ciudadesBolivia[ciudad]!['lng'] as double;
-        _pinOffset = _ciudadesBolivia[ciudad]!['offset'] as Offset;
+        _currentLat = point.latitude;
+        _currentLng = point.longitude;
       });
+      _mapController.move(point, 14.0);
     }
   }
 
-  void _onMapTapped(TapUpDetails details) {
-    setState(() {
-      _pinOffset = details.localPosition;
-      // Convertir offset relativo en latitud y longitud aproximadas
-      _currentLat = -16.0 - (_pinOffset.dy / 1000.0) * 6.0;
-      _currentLng = -68.5 + (_pinOffset.dx / 1000.0) * 6.0;
-    });
+  void _zoomIn() {
+    final currentZoom = _mapController.camera.zoom;
+    _mapController.move(
+      _mapController.camera.center,
+      (currentZoom + 1.0).clamp(3.0, 18.0),
+    );
+  }
+
+  void _zoomOut() {
+    final currentZoom = _mapController.camera.zoom;
+    _mapController.move(
+      _mapController.camera.center,
+      (currentZoom - 1.0).clamp(3.0, 18.0),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final initialPoint = LatLng(_currentLat, _currentLng);
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Ubicación en el Mapa'),
@@ -110,59 +121,64 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
       body: Stack(
         children: [
           // ==========================================
-          // MAPA INTERACTIVO PARA SELECCIONAR UBICACIÓN
+          // MAPA INTERACTIVO REAL OPENSTREETMAP
           // ==========================================
-          InteractiveViewer(
-            transformationController: _transformController,
-            boundaryMargin: const EdgeInsets.all(200),
-            minScale: 0.6,
-            maxScale: 2.5,
-            child: SizedBox(
-              width: 1000,
-              height: 1000,
-              child: GestureDetector(
-                onTapUp: _onMapTapped,
-                child: Stack(
-                  children: [
-                    CustomPaint(
-                      size: const Size(1000, 1000),
-                      painter: _InteractiveMapPainter(),
-                    ),
-
-                    // Marcador PIN en la ubicación seleccionada
-                    Positioned(
-                      left: _pinOffset.dx - 22,
-                      top: _pinOffset.dy - 44,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.85),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              '$_currentCity (Alojamiento)',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                          const Icon(
-                            Icons.location_on_rounded,
-                            size: 44,
-                            color: AppTheme.primary,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+          FlutterMap(
+            mapController: _mapController,
+            options: MapOptions(
+              initialCenter: initialPoint,
+              initialZoom: 13.5,
+              minZoom: 3.0,
+              maxZoom: 18.0,
+              onTap: (tapPosition, point) {
+                setState(() {
+                  _currentLat = point.latitude;
+                  _currentLng = point.longitude;
+                });
+              },
             ),
+            children: [
+              TileLayer(
+                urlTemplate: ApiConstants.googleMapsTileUrl,
+                fallbackUrl: ApiConstants.openStreetMapTileUrl,
+                userAgentPackageName: 'com.example.airbnb',
+              ),
+              MarkerLayer(
+                markers: [
+                  Marker(
+                    point: LatLng(_currentLat, _currentLng),
+                    width: 160,
+                    height: 70,
+                    alignment: Alignment.topCenter,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.85),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            '$_currentCity (Alojamiento)',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        const Icon(
+                          Icons.location_on_rounded,
+                          size: 42,
+                          color: AppTheme.primary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
 
           // ==========================================
@@ -218,6 +234,33 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                   ),
                 ],
               ),
+            ),
+          ),
+
+          // ==========================================
+          // CONTROLES DE ZOOM (+ / -)
+          // ==========================================
+          Positioned(
+            top: 100,
+            right: 16,
+            child: Column(
+              children: [
+                FloatingActionButton.small(
+                  heroTag: 'zoom_in_picker',
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppTheme.textPrimary,
+                  onPressed: _zoomIn,
+                  child: const Icon(Icons.add),
+                ),
+                const SizedBox(height: 8),
+                FloatingActionButton.small(
+                  heroTag: 'zoom_out_picker',
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppTheme.textPrimary,
+                  onPressed: _zoomOut,
+                  child: const Icon(Icons.remove),
+                ),
+              ],
             ),
           ),
 
@@ -297,71 +340,4 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
       ),
     );
   }
-}
-
-class _InteractiveMapPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    // Fondo de terreno
-    final bgPaint = Paint()..color = const Color(0xFFF1EDE6);
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), bgPaint);
-
-    final roadMajor = Paint()
-      ..color = Colors.white
-      ..strokeWidth = 26
-      ..style = PaintingStyle.stroke;
-
-    final roadMinor = Paint()
-      ..color = const Color(0xFFE2DDD5)
-      ..strokeWidth = 14
-      ..style = PaintingStyle.stroke;
-
-    final parkPaint = Paint()
-      ..color = const Color(0xFFC8E6C9)
-      ..style = PaintingStyle.fill;
-
-    final waterPaint = Paint()
-      ..color = const Color(0xFFBBDEFB)
-      ..style = PaintingStyle.fill;
-
-    // Parques y áreas verdes
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(80, 120, 240, 160), const Radius.circular(16)),
-      parkPaint,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(620, 520, 280, 220), const Radius.circular(20)),
-      parkPaint,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(200, 680, 220, 180), const Radius.circular(16)),
-      parkPaint,
-    );
-
-    // Río / Lago
-    final river = Path()
-      ..moveTo(0, 480)
-      ..cubicTo(260, 520, 420, 420, 640, 470)
-      ..cubicTo(780, 500, 880, 440, 1000, 480)
-      ..lineTo(1000, 540)
-      ..cubicTo(880, 500, 780, 560, 640, 530)
-      ..cubicTo(420, 480, 260, 580, 0, 540)
-      ..close();
-    canvas.drawPath(river, waterPaint);
-
-    // Red de carreteras
-    canvas.drawLine(const Offset(0, 300), Offset(size.width, 300), roadMajor);
-    canvas.drawLine(const Offset(0, 750), Offset(size.width, 750), roadMajor);
-    canvas.drawLine(const Offset(360, 0), Offset(360, size.height), roadMajor);
-    canvas.drawLine(const Offset(720, 0), Offset(720, size.height), roadMajor);
-
-    canvas.drawLine(const Offset(0, 150), Offset(size.width, 150), roadMinor);
-    canvas.drawLine(const Offset(0, 600), Offset(size.width, 600), roadMinor);
-    canvas.drawLine(const Offset(180, 0), Offset(180, size.height), roadMinor);
-    canvas.drawLine(const Offset(540, 0), Offset(540, size.height), roadMinor);
-    canvas.drawLine(const Offset(880, 0), Offset(880, size.height), roadMinor);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

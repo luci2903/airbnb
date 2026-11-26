@@ -14,6 +14,7 @@ class AuthService {
   }) async {
     final body = {
       'nombre': nombre.trim(),
+      'nombrecompleto': nombre.trim(),
       'nombre_completo': nombre.trim(),
       'email': email.trim().toLowerCase(),
       'password': password,
@@ -112,6 +113,7 @@ class AuthService {
   }) async {
     final body = {
       'nombre': nombre.trim(),
+      'nombrecompleto': nombre.trim(),
       'nombre_completo': nombre.trim(),
       'email': email.trim().toLowerCase(),
       'password': password,

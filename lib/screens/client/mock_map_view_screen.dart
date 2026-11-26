@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import '../../constants/api_constants.dart';
 import '../../constants/app_theme.dart';
 import '../../models/place_model.dart';
 import '../../models/search_filter_model.dart';
@@ -20,7 +23,21 @@ class MockMapViewScreen extends StatefulWidget {
 
 class _MockMapViewScreenState extends State<MockMapViewScreen> {
   PlaceModel? _selectedPlace;
-  final TransformationController _transformController = TransformationController();
+  final MapController _mapController = MapController();
+  bool _isSatellite = false;
+
+  static const Map<String, LatLng> _cityCoordinates = {
+    'santa cruz': LatLng(-17.7833, -63.1821),
+    'santa cruz de la sierra': LatLng(-17.7833, -63.1821),
+    'samaipata': LatLng(-18.1789, -63.8741),
+    'la paz': LatLng(-16.5000, -68.1500),
+    'cochabamba': LatLng(-17.3895, -66.1568),
+    'sucre': LatLng(-19.0431, -65.2592),
+    'tarija': LatLng(-21.5355, -64.7296),
+    'trinidad': LatLng(-14.8313, -64.9074),
+    'montero': LatLng(-17.3901, -63.2907),
+    'warnes': LatLng(-17.5379, -63.1722),
+  };
 
   @override
   void initState() {
@@ -30,24 +47,85 @@ class _MockMapViewScreenState extends State<MockMapViewScreen> {
     }
   }
 
-  @override
-  void dispose() {
-    _transformController.dispose();
-    super.dispose();
+  LatLng _getInitialCenter() {
+    // 1. Si hay un alojamiento seleccionado con coordenadas válidas
+    if (_selectedPlace != null &&
+        _selectedPlace!.latitud != null &&
+        _selectedPlace!.longitud != null &&
+        _selectedPlace!.latitud != 0.0 &&
+        _selectedPlace!.longitud != 0.0) {
+      return LatLng(_selectedPlace!.latitud!, _selectedPlace!.longitud!);
+    }
+
+    // 2. Si hay algún alojamiento en la lista con coordenadas válidas
+    for (final p in widget.places) {
+      if (p.latitud != null &&
+          p.longitud != null &&
+          p.latitud != 0.0 &&
+          p.longitud != 0.0) {
+        return LatLng(p.latitud!, p.longitud!);
+      }
+    }
+
+    // 3. Si se filtró por ciudad, centrar en esa ciudad
+    final cityQuery = (widget.filter?.ciudad ?? '').trim().toLowerCase();
+    for (final entry in _cityCoordinates.entries) {
+      if (cityQuery.contains(entry.key) || entry.key.contains(cityQuery)) {
+        return entry.value;
+      }
+    }
+
+    // 4. Por defecto Santa Cruz
+    return const LatLng(-17.7833, -63.1821);
   }
 
   void _zoomIn() {
-    final matrix = _transformController.value.clone()..scaleByDouble(1.2, 1.2, 1.0, 1.0);
-    _transformController.value = matrix;
+    final currentZoom = _mapController.camera.zoom;
+    _mapController.move(
+      _mapController.camera.center,
+      (currentZoom + 1.0).clamp(3.0, 18.0),
+    );
   }
 
   void _zoomOut() {
-    final matrix = _transformController.value.clone()..scaleByDouble(0.8, 0.8, 1.0, 1.0);
-    _transformController.value = matrix;
+    final currentZoom = _mapController.camera.zoom;
+    _mapController.move(
+      _mapController.camera.center,
+      (currentZoom - 1.0).clamp(3.0, 18.0),
+    );
+  }
+
+  LatLng _getPlaceLatLng(PlaceModel place, int index) {
+    double lat = place.latitud ?? 0.0;
+    double lng = place.longitud ?? 0.0;
+
+    // Si no tiene coordenadas válidas, buscar por la ciudad del alojamiento
+    if (lat == 0.0 && lng == 0.0) {
+      final cityNorm = place.ciudad.toLowerCase().trim();
+      for (final entry in _cityCoordinates.entries) {
+        if (cityNorm.contains(entry.key) || entry.key.contains(cityNorm)) {
+          lat = entry.value.latitude;
+          lng = entry.value.longitude;
+          break;
+        }
+      }
+      if (lat == 0.0 && lng == 0.0) {
+        lat = -17.7833;
+        lng = -63.1821;
+      }
+    }
+
+    // Pequeño desplazamiento determinista para evitar superposición total de marcadores con misma coordenada
+    final offsetLat = ((index % 5) - 2) * 0.00045;
+    final offsetLng = (((index ~/ 5) % 5) - 2) * 0.00045;
+
+    return LatLng(lat + offsetLat, lng + offsetLng);
   }
 
   @override
   Widget build(BuildContext context) {
+    final initialCenter = _getInitialCenter();
+
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -62,6 +140,15 @@ class _MockMapViewScreenState extends State<MockMapViewScreen> {
         ),
         actions: [
           IconButton(
+            icon: Icon(_isSatellite ? Icons.map_outlined : Icons.satellite_alt_outlined),
+            tooltip: _isSatellite ? 'Ver Mapa Normal' : 'Ver Satélite (Google Maps)',
+            onPressed: () {
+              setState(() {
+                _isSatellite = !_isSatellite;
+              });
+            },
+          ),
+          IconButton(
             icon: const Icon(Icons.view_list_rounded),
             tooltip: 'Vista de lista',
             onPressed: () => Navigator.pop(context),
@@ -71,88 +158,121 @@ class _MockMapViewScreenState extends State<MockMapViewScreen> {
       body: Stack(
         children: [
           // ==========================================
-          // MAPA INTERACTIVO (ZOOM Y DESPLAZAMIENTO)
+          // MAPA INTERACTIVO GOOGLE MAPS (CON FALLBACK OPENSTREETMAP)
           // ==========================================
-          InteractiveViewer(
-            transformationController: _transformController,
-            boundaryMargin: const EdgeInsets.all(200),
-            minScale: 0.6,
-            maxScale: 2.5,
-            child: SizedBox(
-              width: 1000,
-              height: 1000,
-              child: Stack(
-                children: [
-                  // Lienzo gráfico del mapa (calles, ríos, manzanas, parques)
-                  CustomPaint(
-                    size: const Size(1000, 1000),
-                    painter: _MapCanvasPainter(),
-                  ),
+          FlutterMap(
+            mapController: _mapController,
+            options: MapOptions(
+              initialCenter: initialCenter,
+              initialZoom: 13.5,
+              minZoom: 3.0,
+              maxZoom: 18.0,
+            ),
+            children: [
+              TileLayer(
+                urlTemplate: _isSatellite
+                    ? ApiConstants.googleMapsSatelliteUrl
+                    : ApiConstants.googleMapsTileUrl,
+                fallbackUrl: ApiConstants.openStreetMapTileUrl,
+                userAgentPackageName: 'com.example.airbnb',
+              ),
+              MarkerLayer(
+                markers: widget.places.asMap().entries.map((entry) {
+                  final index = entry.key;
+                  final place = entry.value;
+                  final point = _getPlaceLatLng(place, index);
+                  final isSelected = _selectedPlace?.id == place.id;
 
-                  // Marcadores de precios sobre el mapa
-                  ...widget.places.asMap().entries.map((entry) {
-                    final index = entry.key;
-                    final place = entry.value;
-
-                    // Coordenadas simuladas sobre la cuadrícula del mapa
-                    final double left = 120.0 + (index % 3) * 240.0 + (index.isEven ? 40 : -30);
-                    final double top = 160.0 + (index ~/ 3) * 220.0 + (index * 35.0);
-                    final bool isSelected = _selectedPlace?.id == place.id;
-
-                    return Positioned(
-                      left: left,
-                      top: top,
-                      child: GestureDetector(
-                        onTap: () {
-                          setState(() {
-                            _selectedPlace = place;
-                          });
-                        },
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                          decoration: BoxDecoration(
-                            color: isSelected ? AppTheme.textPrimary : Colors.white,
-                            borderRadius: BorderRadius.circular(22),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: isSelected ? 0.35 : 0.2),
-                                blurRadius: isSelected ? 10 : 6,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
-                            border: Border.all(
-                              color: isSelected ? AppTheme.primary : Colors.grey.shade400,
-                              width: isSelected ? 2.5 : 1.2,
+                  return Marker(
+                    point: point,
+                    width: 95,
+                    height: 44,
+                    child: GestureDetector(
+                      onTap: () {
+                        setState(() {
+                          _selectedPlace = place;
+                        });
+                        _mapController.move(point, _mapController.camera.zoom);
+                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: isSelected ? AppTheme.textPrimary : Colors.white,
+                          borderRadius: BorderRadius.circular(22),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: isSelected ? 0.35 : 0.2),
+                              blurRadius: isSelected ? 10 : 5,
+                              offset: const Offset(0, 3),
                             ),
+                          ],
+                          border: Border.all(
+                            color: isSelected ? AppTheme.primary : Colors.grey.shade400,
+                            width: isSelected ? 2.5 : 1.2,
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.home_rounded,
-                                size: 15,
-                                color: isSelected ? Colors.white : AppTheme.primary,
-                              ),
-                              const SizedBox(width: 5),
-                              Text(
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.home_rounded,
+                              size: 15,
+                              color: isSelected ? Colors.white : AppTheme.primary,
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
                                 '\$${place.precioNoche.toStringAsFixed(0)}',
                                 style: TextStyle(
                                   color: isSelected ? Colors.white : AppTheme.textPrimary,
                                   fontWeight: FontWeight.bold,
                                   fontSize: 13,
                                 ),
+                                overflow: TextOverflow.ellipsis,
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
-                    );
-                  }),
-                ],
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+
+          // ==========================================
+          // BANNER SI NO HAY ALOJAMIENTOS EN LA LISTA
+          // ==========================================
+          if (widget.places.isEmpty)
+            Positioned(
+              top: 16,
+              left: 20,
+              right: 20,
+              child: Card(
+                color: Colors.white.withValues(alpha: 0.95),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.info_outline, color: AppTheme.primary),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          widget.filter?.ciudad.isNotEmpty == true
+                              ? 'No hay alojamientos registrados en ${widget.filter!.ciudad}.'
+                              : 'No hay alojamientos para mostrar en el mapa.',
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
 
           // ==========================================
           // CONTROLES FLOTANTES DE ZOOM (+ / -)
@@ -216,11 +336,17 @@ class _MockMapViewScreenState extends State<MockMapViewScreen> {
                             width: 85,
                             height: 85,
                             fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) => Container(
+                            errorBuilder: (context, error, stackTrace) => Image.network(
+                              _selectedPlace!.fotoFallback,
                               width: 85,
                               height: 85,
-                              color: Colors.grey.shade300,
-                              child: const Icon(Icons.home, color: Colors.grey),
+                              fit: BoxFit.cover,
+                              errorBuilder: (ctx, err, st) => Container(
+                                width: 85,
+                                height: 85,
+                                color: Colors.grey.shade300,
+                                child: const Icon(Icons.home, color: Colors.grey),
+                              ),
                             ),
                           ),
                         ),
@@ -312,77 +438,4 @@ class _MockMapViewScreenState extends State<MockMapViewScreen> {
       ),
     );
   }
-}
-
-// Pintor gráfico de mapa con calles, parques y lago
-class _MapCanvasPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    // Fondo de terreno
-    final bgPaint = Paint()..color = const Color(0xFFF3EFE9);
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), bgPaint);
-
-    final roadMajor = Paint()
-      ..color = Colors.white
-      ..strokeWidth = 24
-      ..style = PaintingStyle.stroke;
-
-    final roadMinor = Paint()
-      ..color = const Color(0xFFEDE8E0)
-      ..strokeWidth = 12
-      ..style = PaintingStyle.stroke;
-
-    final parkPaint = Paint()
-      ..color = const Color(0xFFC8E6C9)
-      ..style = PaintingStyle.fill;
-
-    final waterPaint = Paint()
-      ..color = const Color(0xFFBBDEFB)
-      ..style = PaintingStyle.fill;
-
-    // Parques y zonas verdes
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(60, 100, 260, 180),
-        const Radius.circular(20),
-      ),
-      parkPaint,
-    );
-
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(580, 480, 300, 240),
-        const Radius.circular(24),
-      ),
-      parkPaint,
-    );
-
-    // Lago / Río
-    final riverPath = Path()
-      ..moveTo(0, 450)
-      ..cubicTo(250, 480, 380, 390, 600, 440)
-      ..cubicTo(750, 480, 850, 430, 1000, 460)
-      ..lineTo(1000, 520)
-      ..cubicTo(850, 490, 750, 540, 600, 500)
-      ..cubicTo(380, 450, 250, 540, 0, 510)
-      ..close();
-    canvas.drawPath(riverPath, waterPaint);
-
-    // Calles principales
-    canvas.drawLine(const Offset(0, 280), Offset(size.width, 280), roadMajor);
-    canvas.drawLine(const Offset(0, 720), Offset(size.width, 720), roadMajor);
-    canvas.drawLine(const Offset(350, 0), Offset(350, size.height), roadMajor);
-    canvas.drawLine(const Offset(700, 0), Offset(700, size.height), roadMajor);
-
-    // Calles secundarias
-    canvas.drawLine(const Offset(0, 140), Offset(size.width, 140), roadMinor);
-    canvas.drawLine(const Offset(0, 580), Offset(size.width, 580), roadMinor);
-    canvas.drawLine(const Offset(0, 860), Offset(size.width, 860), roadMinor);
-    canvas.drawLine(const Offset(160, 0), Offset(160, size.height), roadMinor);
-    canvas.drawLine(const Offset(520, 0), Offset(520, size.height), roadMinor);
-    canvas.drawLine(const Offset(860, 0), Offset(860, size.height), roadMinor);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

@@ -32,19 +32,23 @@ class PlaceCard extends StatelessWidget {
                     place.primeraFoto,
                     fit: BoxFit.cover,
                     errorBuilder: (context, error, stackTrace) {
-                      return Container(
-                        color: Colors.grey.shade200,
-                        alignment: Alignment.center,
-                        child: const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.home_outlined, size: 48, color: Colors.grey),
-                            SizedBox(height: 6),
-                            Text(
-                              'Foto no disponible',
-                              style: TextStyle(color: Colors.grey, fontSize: 13),
-                            ),
-                          ],
+                      return Image.network(
+                        place.fotoFallback,
+                        fit: BoxFit.cover,
+                        errorBuilder: (ctx, err, st) => Container(
+                          color: Colors.grey.shade200,
+                          alignment: Alignment.center,
+                          child: const Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.home_outlined, size: 48, color: Colors.grey),
+                              SizedBox(height: 6),
+                              Text(
+                                'Foto no disponible',
+                                style: TextStyle(color: Colors.grey, fontSize: 13),
+                              ),
+                            ],
+                          ),
                         ),
                       );
                     },

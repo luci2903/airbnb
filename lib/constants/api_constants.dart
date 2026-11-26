@@ -1,10 +1,10 @@
 import 'package:flutter/foundation.dart';
 
 class ApiConstants {
-  // URL por defecto especificada en los requerimientos
-  static const String defaultBaseUrl = 'https://bnb-backend.loca.lt';
+  // URL definitiva especificada para el servicio del proyecto
+  static const String defaultBaseUrl = 'https://api.airbnbmob2.online/api';
 
-  // Configuración dinámica para permitir cambiar la URL desde la app si el túnel cambia
+  // Configuración dinámica para permitir cambiar la URL desde la app si es necesario
   static String baseUrl = defaultBaseUrl;
 
   // Endpoints Cliente
@@ -38,4 +38,10 @@ class ApiConstants {
 
   // Switch de modo de prueba (útil cuando el túnel localtunnel está caído o con error 503)
   static ValueNotifier<bool> useMockFallbackNotifier = ValueNotifier<bool>(true);
+
+  // Google Maps API Key y capas de mapa
+  static const String googleMapsApiKey = 'AIzaSyCPod9BoU37UqvyfThyz1JBdAkMEAxhdio';
+  static const String googleMapsTileUrl = 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&key=$googleMapsApiKey';
+  static const String googleMapsSatelliteUrl = 'https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}&key=$googleMapsApiKey';
+  static const String openStreetMapTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 }

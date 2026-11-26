@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/api_constants.dart';
 import '../models/place_model.dart';
@@ -13,19 +14,58 @@ class PlacesService {
   // Lista en memoria para alojamientos creados o editados por el arrendatario
   static final List<PlaceModel> _hostCustomPlaces = [];
 
+  static String _normalizeText(String text) {
+    var result = text.toLowerCase().trim();
+    result = result
+        .replaceAll('á', 'a')
+        .replaceAll('é', 'e')
+        .replaceAll('í', 'i')
+        .replaceAll('ó', 'o')
+        .replaceAll('ú', 'u')
+        .replaceAll('ü', 'u')
+        .replaceAll('ñ', 'n');
+    return result;
+  }
+
   // Búsqueda simple (POST /lugares/search)
   Future<ApiResponse<List<PlaceModel>>> searchLugares(SearchFilterModel filter) async {
     final body = filter.toSimpleSearchJson();
     final response = await _apiService.post(ApiConstants.lugaresSearch, body);
+    final localPlaces = await _cargarLugaresLocales();
 
     if (response.isSuccess) {
-      final List<PlaceModel> places = _parsePlacesList(response.data);
+      List<PlaceModel> places = _parsePlacesList(response.data);
+
+      // Combinar los lugares creados por el arrendatario
+      final Set<int?> ids = places.map((p) => p.id).toSet();
+      for (final lp in localPlaces) {
+        if (!ids.contains(lp.id)) {
+          places.insert(0, lp);
+        }
+      }
+
+      // El servidor retorna todos los lugares si no filtra en base de datos;
+      // aseguramos filtrar client-side por la ciudad consultada para exactitud.
+      if (filter.ciudad.trim().isNotEmpty) {
+        final query = _normalizeText(filter.ciudad);
+        final filtered = places.where((p) {
+          final city = _normalizeText(p.ciudad);
+          return city.contains(query) || query.contains(city);
+        }).toList();
+        places = filtered;
+      }
       return ApiResponse.success(places);
     } else {
       // Fallback si el túnel está caído
       if (ApiConstants.useMockFallbackNotifier.value &&
           (response.statusCode == 503 || response.statusCode == null)) {
         final mockResults = _getMockPlacesFiltered(filter);
+        final Set<int?> ids = mockResults.map((p) => p.id).toSet();
+        for (final lp in localPlaces) {
+          if (!ids.contains(lp.id)) {
+            mockResults.insert(0, lp);
+          }
+        }
         return ApiResponse.success(mockResults);
       }
       return ApiResponse.error(response.errorMessage ?? 'Error al buscar alojamientos');
@@ -36,15 +76,49 @@ class PlacesService {
   Future<ApiResponse<List<PlaceModel>>> advancedSearchLugares(SearchFilterModel filter) async {
     final body = filter.toAdvancedSearchJson();
     final response = await _apiService.post(ApiConstants.lugaresAdvancedSearch, body);
+    final localPlaces = await _cargarLugaresLocales();
 
     if (response.isSuccess) {
-      final List<PlaceModel> places = _parsePlacesList(response.data);
+      List<PlaceModel> places = _parsePlacesList(response.data);
+
+      final Set<int?> ids = places.map((p) => p.id).toSet();
+      for (final lp in localPlaces) {
+        if (!ids.contains(lp.id)) {
+          places.insert(0, lp);
+        }
+      }
+
+      if (filter.ciudad.trim().isNotEmpty) {
+        final query = _normalizeText(filter.ciudad);
+        places = places.where((p) {
+          final city = _normalizeText(p.ciudad);
+          return city.contains(query) || query.contains(city);
+        }).toList();
+      }
+      if (filter.huespedes > 1) {
+        places = places.where((p) => p.cantidadPersonas >= filter.huespedes).toList();
+      }
+      if (filter.habitaciones != null && filter.habitaciones! > 0) {
+        places = places.where((p) => p.cantidadHabitaciones >= filter.habitaciones!).toList();
+      }
+      if (filter.camas != null && filter.camas! > 0) {
+        places = places.where((p) => p.cantidadCamas >= filter.camas!).toList();
+      }
+      if (filter.banos != null && filter.banos! > 0) {
+        places = places.where((p) => p.cantidadBanos >= filter.banos!).toList();
+      }
       return ApiResponse.success(places);
     } else {
       // Fallback si el túnel está caído
       if (ApiConstants.useMockFallbackNotifier.value &&
           (response.statusCode == 503 || response.statusCode == null)) {
         final mockResults = _getMockPlacesFiltered(filter, isAdvanced: true);
+        final Set<int?> ids = mockResults.map((p) => p.id).toSet();
+        for (final lp in localPlaces) {
+          if (!ids.contains(lp.id)) {
+            mockResults.insert(0, lp);
+          }
+        }
         return ApiResponse.success(mockResults);
       }
       return ApiResponse.error(response.errorMessage ?? 'Error al realizar búsqueda avanzada');
@@ -111,23 +185,36 @@ class PlacesService {
   }
 
   // Guardar un nuevo lugar (POST /lugares sin fotos, luego POST /lugares/:id/foto)
-  Future<ApiResponse<PlaceModel>> crearLugar(PlaceModel place) async {
+  Future<ApiResponse<PlaceModel>> crearLugar(
+    PlaceModel place, {
+    Map<String, List<int>>? fotoBytesMap,
+    Map<String, String>? fotoNameMap,
+  }) async {
     final placeBodyWithoutPhotos = {
       'nombre': place.nombre.trim(),
       'descripcion': place.descripcion.trim(),
       'ciudad': place.ciudad.trim(),
+      'cantPersonas': place.cantidadPersonas,
       'cantidad_personas': place.cantidadPersonas,
+      'cantCamas': place.cantidadCamas,
       'cantidad_camas': place.cantidadCamas,
+      'cantBanios': place.cantidadBanos,
       'cantidad_banos': place.cantidadBanos,
+      'cantHabitaciones': place.cantidadHabitaciones,
       'cantidad_habitaciones': place.cantidadHabitaciones,
+      'tieneWifi': place.tieneWifi ? 1 : 0,
       'wifi': place.tieneWifi,
+      'cantVehiculosParqueo': place.tieneParqueo ? (place.vehiculosParqueo > 0 ? place.vehiculosParqueo : 1) : 0,
       'parqueo': place.vehiculosParqueo,
+      'precioNoche': place.precioNoche.toStringAsFixed(2),
       'precio_noche': place.precioNoche,
+      'costoLimpieza': place.costoLimpieza.toStringAsFixed(2),
       'costo_limpieza': place.costoLimpieza,
       'anfitrion': place.anfitrionNombre ?? 'Anfitrión',
+      'arrendatario_id': place.idArrendatario ?? 1,
       if (place.idArrendatario != null) 'id_arrendatario': place.idArrendatario,
-      if (place.latitud != null) 'latitud': place.latitud,
-      if (place.longitud != null) 'longitud': place.longitud,
+      'latitud': (place.latitud ?? -17.7833).toString(),
+      'longitud': (place.longitud ?? -63.1821).toString(),
     };
 
     final response = await _apiService.post(ApiConstants.lugares, placeBodyWithoutPhotos);
@@ -144,10 +231,9 @@ class PlacesService {
     if (place.fotos.isNotEmpty) {
       for (var photoUrl in place.fotos) {
         if (photoUrl.trim().isNotEmpty) {
-          await _apiService.post(ApiConstants.lugarFoto(newId), {
-            'foto': photoUrl.trim(),
-            'url': photoUrl.trim(),
-          });
+          final bytes = fotoBytesMap?[photoUrl];
+          final name = fotoNameMap?[photoUrl];
+          await subirFoto(newId, photoUrl, bytes: bytes, filename: name);
         }
       }
     }
@@ -170,19 +256,59 @@ class PlacesService {
   }
 
   // Actualizar un lugar existente
-  Future<ApiResponse<PlaceModel>> actualizarLugar(PlaceModel place) async {
+  Future<ApiResponse<PlaceModel>> actualizarLugar(
+    PlaceModel place, {
+    Map<String, List<int>>? fotoBytesMap,
+    Map<String, String>? fotoNameMap,
+  }) async {
     if (place.id != null) {
       // Intentar actualizar vía API
       await _apiService.post(ApiConstants.lugarPorId(place.id!), place.toJson());
 
       // Guardar fotos adicionales si se añadieron
       for (var f in place.fotos) {
-        await _apiService.post(ApiConstants.lugarFoto(place.id!), {'foto': f});
+        final bytes = fotoBytesMap?[f];
+        final name = fotoNameMap?[f];
+        await subirFoto(place.id!, f, bytes: bytes, filename: name);
       }
     }
 
     await _guardarLugarLocal(place);
     return ApiResponse.success(place);
+  }
+
+  // Subir fotografía enviando archivo multipart real al endpoint Laravel
+  Future<ApiResponse<dynamic>> subirFoto(
+    int idLugar,
+    String photoPath, {
+    List<int>? bytes,
+    String? filename,
+  }) async {
+    try {
+      List<int>? fileBytes = bytes;
+      String fName = filename ?? 'foto.jpg';
+
+      if (fileBytes == null || fileBytes.isEmpty) {
+        if (photoPath.startsWith('http://') || photoPath.startsWith('https://')) {
+          final res = await http.get(Uri.parse(photoPath)).timeout(const Duration(seconds: 8));
+          if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
+            fileBytes = res.bodyBytes;
+            fName = photoPath.split('/').last.split('?').first;
+            if (!fName.contains('.')) fName = 'foto.jpg';
+          }
+        }
+      }
+
+      if (fileBytes != null && fileBytes.isNotEmpty) {
+        return await _apiService.uploadMultipart(ApiConstants.lugarFoto(idLugar), fileBytes, fName);
+      } else {
+        return await _apiService.post(ApiConstants.lugarFoto(idLugar), {
+          'foto': photoPath.trim(),
+        });
+      }
+    } catch (e) {
+      return ApiResponse.error('Error al procesar foto para subida: $e');
+    }
   }
 
   // Obtener reservas de un lugar específico (GET /reservas/lugar/:id)

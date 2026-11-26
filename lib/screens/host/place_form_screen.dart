@@ -1,4 +1,6 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../constants/app_theme.dart';
 import '../../models/place_model.dart';
@@ -43,17 +45,46 @@ class _PlaceFormScreenState extends State<PlaceFormScreen> {
   double _longitud = -63.1821;
 
   List<String> _fotos = [];
+  final ImagePicker _picker = ImagePicker();
+  final Map<String, Uint8List> _fotoBytesMap = {};
+  final Map<String, String> _fotoNameMap = {};
   bool _isSaving = false;
 
   bool get _isEditing => widget.placeToEdit != null;
 
-  final List<String> _fotosSugeridas = [
-    'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=900&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=900&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=900&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1502005229762-ee1b2da97e06?w=900&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=900&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=900&auto=format&fit=crop&q=80',
+  final List<Map<String, String>> _fotosSugeridas = [
+    {
+      'titulo': 'Loft / Sala',
+      'url': 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=900&auto=format&fit=crop&q=80',
+    },
+    {
+      'titulo': 'Sala Moderna',
+      'url': 'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=900&auto=format&fit=crop&q=80',
+    },
+    {
+      'titulo': 'Dormitorio Suite',
+      'url': 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=900&auto=format&fit=crop&q=80',
+    },
+    {
+      'titulo': 'Cocina Equipada',
+      'url': 'https://images.unsplash.com/photo-1502005229762-ee1b2da97e06?w=900&auto=format&fit=crop&q=80',
+    },
+    {
+      'titulo': 'Casa / Jardín',
+      'url': 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=900&auto=format&fit=crop&q=80',
+    },
+    {
+      'titulo': 'Piscina / Lujo',
+      'url': 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=900&auto=format&fit=crop&q=80',
+    },
+    {
+      'titulo': 'Cabaña Rústica',
+      'url': 'https://images.unsplash.com/photo-1580587771525-78b9dba3b914?w=900&auto=format&fit=crop&q=80',
+    },
+    {
+      'titulo': 'Baño Elegante',
+      'url': 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?w=900&auto=format&fit=crop&q=80',
+    },
   ];
 
   @override
@@ -84,7 +115,7 @@ class _PlaceFormScreenState extends State<PlaceFormScreen> {
       _fotos = List<String>.from(p.fotos.isNotEmpty ? p.fotos : [p.primeraFoto]);
     } else {
       // Iniciar con 1 foto por defecto sugerida
-      _fotos = [_fotosSugeridas.first];
+      _fotos = [_fotosSugeridas.first['url']!];
     }
   }
 
@@ -98,57 +129,134 @@ class _PlaceFormScreenState extends State<PlaceFormScreen> {
     super.dispose();
   }
 
-  void _abrirDialogoAgregarFoto() {
+  Future<void> _seleccionarDeGaleria() async {
+    try {
+      final XFile? image = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 85,
+      );
+
+      if (image != null) {
+        final bytes = await image.readAsBytes();
+        setState(() {
+          _fotos.add(image.path);
+          _fotoBytesMap[image.path] = bytes;
+          _fotoNameMap[image.path] = image.name.isNotEmpty ? image.name : 'foto.jpg';
+        });
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('¡Fotografía agregada desde tus archivos!'),
+              backgroundColor: AppTheme.success,
+              duration: Duration(seconds: 2),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al seleccionar imagen: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  void _mostrarGaleriaSugerida() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Fotos Sugeridas de Airbnb'),
+        content: SizedBox(
+          width: 450,
+          child: SingleChildScrollView(
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: _fotosSugeridas.map((sugerida) {
+                final url = sugerida['url']!;
+                final titulo = sugerida['titulo']!;
+                return GestureDetector(
+                  onTap: () {
+                    setState(() {
+                      _fotos.add(url);
+                    });
+                    Navigator.pop(ctx);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Foto "$titulo" agregada'),
+                        backgroundColor: AppTheme.success,
+                        duration: const Duration(seconds: 1),
+                      ),
+                    );
+                  },
+                  child: Container(
+                    width: 130,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.grey.shade300),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Image.network(
+                          url,
+                          width: 130,
+                          height: 85,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) => Container(
+                            height: 85,
+                            color: Colors.grey.shade200,
+                            child: const Icon(Icons.image, color: Colors.grey),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 6),
+                          child: Text(
+                            titulo,
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cerrar'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _mostrarDialogoUrl() {
     final urlController = TextEditingController();
 
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Agregar Fotografía'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Ingresa la URL de la imagen:', style: TextStyle(fontSize: 13)),
-              const SizedBox(height: 6),
-              TextField(
-                controller: urlController,
-                decoration: const InputDecoration(
-                  hintText: 'https://...',
-                  prefixIcon: Icon(Icons.link),
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text('O selecciona una foto sugerida:', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              SizedBox(
-                height: 70,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _fotosSugeridas.length,
-                  separatorBuilder: (context, index) => const SizedBox(width: 8),
-                  itemBuilder: (context, index) {
-                    final sugerida = _fotosSugeridas[index];
-                    return GestureDetector(
-                      onTap: () {
-                        urlController.text = sugerida;
-                      },
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Image.network(
-                          sugerida,
-                          width: 70,
-                          height: 70,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
+        title: const Text('Ingresar URL de Imagen'),
+        content: TextField(
+          controller: urlController,
+          decoration: const InputDecoration(
+            hintText: 'https://images.unsplash.com/...',
+            prefixIcon: Icon(Icons.link),
           ),
         ),
         actions: [
@@ -169,6 +277,94 @@ class _PlaceFormScreenState extends State<PlaceFormScreen> {
             child: const Text('Agregar'),
           ),
         ],
+      ),
+    );
+  }
+
+  void _abrirDialogoAgregarFoto() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Text(
+                  'Agregar Fotografía',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ),
+              const Divider(),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.photo_library_rounded, color: AppTheme.primary, size: 26),
+                ),
+                title: const Text(
+                  'Subir desde mi dispositivo / galería',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                ),
+                subtitle: const Text('Seleccionar archivo de imagen de tu computadora o teléfono'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _seleccionarDeGaleria();
+                },
+              ),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppTheme.secondary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.collections_rounded, color: AppTheme.secondary, size: 26),
+                ),
+                title: const Text(
+                  'Elegir de fotos sugeridas de Airbnb',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                ),
+                subtitle: const Text('Loft, sala, suite, cocina, piscina, cabaña...'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _mostrarGaleriaSugerida();
+                },
+              ),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.link_rounded, color: Colors.blue, size: 26),
+                ),
+                title: const Text(
+                  'Ingresar enlace URL de internet',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                ),
+                subtitle: const Text('Pegar enlace directo de una fotografía web'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _mostrarDialogoUrl();
+                },
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -234,8 +430,16 @@ class _PlaceFormScreenState extends State<PlaceFormScreen> {
     );
 
     final res = _isEditing
-        ? await _placesService.actualizarLugar(placeData)
-        : await _placesService.crearLugar(placeData);
+        ? await _placesService.actualizarLugar(
+            placeData,
+            fotoBytesMap: _fotoBytesMap,
+            fotoNameMap: _fotoNameMap,
+          )
+        : await _placesService.crearLugar(
+            placeData,
+            fotoBytesMap: _fotoBytesMap,
+            fotoNameMap: _fotoNameMap,
+          );
 
     if (!mounted) return;
     setState(() => _isSaving = false);
@@ -256,6 +460,29 @@ class _PlaceFormScreenState extends State<PlaceFormScreen> {
         ),
       );
     }
+  }
+
+  Widget _buildPhotoThumbnail(String photoUrl) {
+    if (_fotoBytesMap.containsKey(photoUrl)) {
+      return Image.memory(
+        _fotoBytesMap[photoUrl]!,
+        width: 110,
+        height: 110,
+        fit: BoxFit.cover,
+      );
+    }
+    return Image.network(
+      photoUrl,
+      width: 110,
+      height: 110,
+      fit: BoxFit.cover,
+      errorBuilder: (context, error, stackTrace) => Container(
+        width: 110,
+        height: 110,
+        color: Colors.grey.shade300,
+        child: const Icon(Icons.broken_image, color: Colors.grey),
+      ),
+    );
   }
 
   @override
@@ -326,18 +553,7 @@ class _PlaceFormScreenState extends State<PlaceFormScreen> {
                       children: [
                         ClipRRect(
                           borderRadius: BorderRadius.circular(12),
-                          child: Image.network(
-                            photoUrl,
-                            width: 110,
-                            height: 110,
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) => Container(
-                              width: 110,
-                              height: 110,
-                              color: Colors.grey.shade300,
-                              child: const Icon(Icons.broken_image, color: Colors.grey),
-                            ),
-                          ),
+                          child: _buildPhotoThumbnail(photoUrl),
                         ),
                         // Botón eliminar foto
                         Positioned(

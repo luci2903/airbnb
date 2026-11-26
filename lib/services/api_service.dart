@@ -126,4 +126,44 @@ class ApiService {
       return ApiResponse.error('No se pudo conectar con el servidor: $e');
     }
   }
+
+  Future<ApiResponse<dynamic>> uploadMultipart(String endpoint, List<int> bytes, String filename) async {
+    final uri = _buildUri(endpoint);
+    developer.log('Upload multipart request to: $uri ($filename, ${bytes.length} bytes)', name: 'ApiService');
+
+    try {
+      final request = http.MultipartRequest('POST', uri);
+      request.headers.addAll({
+        'Accept': 'application/json',
+        'bypass-tunnel-reminder': 'true',
+        'Bypass-Tunnel-Reminder': 'true',
+      });
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'foto',
+          bytes,
+          filename: filename.isNotEmpty ? filename : 'foto.jpg',
+        ),
+      );
+
+      final streamedResponse = await request.send().timeout(const Duration(seconds: 15));
+      final response = await http.Response.fromStream(streamedResponse);
+
+      developer.log('Upload response [${response.statusCode}] from $uri: ${response.body}', name: 'ApiService');
+
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        try {
+          final decoded = jsonDecode(response.body);
+          return ApiResponse.success(decoded, statusCode: response.statusCode);
+        } catch (_) {
+          return ApiResponse.success(response.body, statusCode: response.statusCode);
+        }
+      } else {
+        return ApiResponse.error('Error al subir imagen: ${response.body}', statusCode: response.statusCode);
+      }
+    } catch (e) {
+      developer.log('Upload multipart error: $e', name: 'ApiService');
+      return ApiResponse.error('Error de conexión al subir imagen: $e');
+    }
+  }
 }

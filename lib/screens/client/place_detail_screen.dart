@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import '../../constants/api_constants.dart';
 import '../../constants/app_theme.dart';
 import '../../models/place_model.dart';
 import '../../models/search_filter_model.dart';
 import '../../services/places_service.dart';
 import 'confirm_reservation_screen.dart';
+import 'mock_map_view_screen.dart';
 
 class PlaceDetailScreen extends StatefulWidget {
   final PlaceModel place;
@@ -102,19 +106,23 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
                       fit: BoxFit.cover,
                       width: double.infinity,
                       errorBuilder: (context, error, stackTrace) {
-                        return Container(
-                          color: Colors.grey.shade200,
-                          alignment: Alignment.center,
-                          child: const Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.home_work_outlined, size: 54, color: Colors.grey),
-                              SizedBox(height: 8),
-                              Text(
-                                'Fotografía no disponible',
-                                style: TextStyle(color: Colors.grey, fontSize: 13),
-                              ),
-                            ],
+                        return Image.network(
+                          _place.fotoFallback,
+                          fit: BoxFit.cover,
+                          errorBuilder: (ctx, err, st) => Container(
+                            color: Colors.grey.shade200,
+                            alignment: Alignment.center,
+                            child: const Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.home_work_outlined, size: 54, color: Colors.grey),
+                                SizedBox(height: 8),
+                                Text(
+                                  'Fotografía no disponible',
+                                  style: TextStyle(color: Colors.grey, fontSize: 13),
+                                ),
+                              ],
+                            ),
                           ),
                         );
                       },
@@ -419,6 +427,108 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
                       Text('Cobro por el servicio:', style: TextStyle(color: AppTheme.textSecondary)),
                       Text('\$15', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
                     ],
+                  ),
+                  const SizedBox(height: 20),
+                  const Divider(),
+
+                  // Sección Ubicación en el mapa
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Ubicación en el mapa',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => MockMapViewScreen(
+                                places: [_place],
+                                filter: widget.filter,
+                              ),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.fullscreen, size: 18),
+                        label: const Text('Ampliar mapa'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${_place.ciudad}, Bolivia',
+                    style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+                  ),
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: SizedBox(
+                      height: 190,
+                      child: FlutterMap(
+                        options: MapOptions(
+                          initialCenter: LatLng(
+                            (_place.latitud != null && _place.latitud != 0.0)
+                                ? _place.latitud!
+                                : -17.7833,
+                            (_place.longitud != null && _place.longitud != 0.0)
+                                ? _place.longitud!
+                                : -63.1821,
+                          ),
+                          initialZoom: 14.0,
+                        ),
+                        children: [
+                          TileLayer(
+                            urlTemplate: ApiConstants.googleMapsTileUrl,
+                            fallbackUrl: ApiConstants.openStreetMapTileUrl,
+                            userAgentPackageName: 'com.example.airbnb',
+                          ),
+                          MarkerLayer(
+                            markers: [
+                              Marker(
+                                point: LatLng(
+                                  (_place.latitud != null && _place.latitud != 0.0)
+                                      ? _place.latitud!
+                                      : -17.7833,
+                                  (_place.longitud != null && _place.longitud != 0.0)
+                                      ? _place.longitud!
+                                      : -63.1821,
+                                ),
+                                width: 90,
+                                height: 42,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.textPrimary,
+                                    borderRadius: BorderRadius.circular(20),
+                                    boxShadow: const [
+                                      BoxShadow(color: Colors.black26, blurRadius: 6, offset: Offset(0, 2)),
+                                    ],
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      const Icon(Icons.home, color: Colors.white, size: 14),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        '\$${_place.precioNoche.toStringAsFixed(0)}',
+                                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 24),
                 ],
